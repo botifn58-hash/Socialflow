@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String          @id @default(cuid())
+  email          String          @unique
+  name           String?
+  createdAt      DateTime        @default(now())
+  socialAccounts SocialAccount[]
+  posts          Post[]
+}
+
+model SocialAccount {
+  id                      String        @id @default(cuid())
+  userId                  String
+  user                    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform                Platform
+  platformUserId          String
+  accountName             String
+  encryptedAccessToken    String?
+  encryptedRefreshToken   String?
+  expiresAt               DateTime?
+  scopes                  String[]      @default([])
+  connectionStatus        ConnectionStatus @default(PENDING)
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+  postTargets             PostTarget[]
+  @@unique([userId, platform, platformUserId])
+  @@index([userId, platform])
+}
+
+model Post {
+  id              String       @id @default(cuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           String
+  description     String       @default("")
+  hashtags        String[]     @default([])
+  videoStorageKey String?
+  scheduledAt     DateTime?
+  status          PostStatus   @default(DRAFT)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  targets         PostTarget[]
+  logs            PublicationLog[]
+  @@index([userId, status])
+  @@index([status, scheduledAt])
+}
+
+model PostTarget {
+  id                String       @id @default(cuid())
+  postId            String
+  post              Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  socialAccountId   String
+  socialAccount     SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Restrict)
+  platform          Platform
+  publicationStatus TargetStatus @default(PENDING)
+  platformPostId    String?
+  errorMessage      String?
+  publishedAt       DateTime?
+  attempts          Int          @default(0)
+  idempotencyKey    String       @unique
+  @@unique([postId, socialAccountId])
+  @@index([publicationStatus])
+}
+
+model PublicationLog {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  platform  Platform
+  action    String
+  status    String
+  message   String?
+  createdAt DateTime @default(now())
+  @@index([postId, createdAt])
+}
+
+enum Platform { YOUTUBE TIKTOK SNAPCHAT }
+enum ConnectionStatus { PENDING CONNECTED EXPIRED REVOKED }
+enum PostStatus { DRAFT SCHEDULED PROCESSING PUBLISHED ACTION_REQUIRED FAILED CANCELLED }
+enum TargetStatus { PENDING PROCESSING PUBLISHED ACTION_REQUIRED FAILED }
